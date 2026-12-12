@@ -1,17 +1,22 @@
-# Analizator siły hasła
-**Demo na żywo:** https://adrianmalysa49-code.github.io/analizator-hasla/
+[README.md](https://github.com/user-attachments/files/36265069/README.md)
+# SecPass — analizator i generator haseł
 
-Prosta aplikacja webowa do oceny siły hasła, napisana w czystym HTML/CSS/JavaScript (jeden plik, bez bibliotek). Projekt na zajęcia z przedmiotu Bezpieczeństwo Systemów Informatycznych.
+Aplikacja webowa do oceny siły hasła oraz generowania nowych, bezpiecznych haseł. Napisana w czystym HTML/CSS/JavaScript (jeden plik, bez bibliotek). 
+Projekt na zajęcia z przedmiotu Bezpieczeństwo Systemów Informatycznych.
 
 ## Opis
 
-Narzędzie szacuje odporność hasła na atak siłowy (brute-force). Po wpisaniu hasła pokazuje jego **entropię**, szacowany **czas złamania** oraz listę spełnionych i niespełnionych **kryteriów bezpieczeństwa**. Dodatkowo umożliwia sprawdzenie, czy hasło pojawiło się w znanych **wyciekach danych**, korzystając z API Have I Been Pwned w modelu k-anonimowości.
+Aplikacja ma dwie zakładki:
 
-Kluczowa cecha: analiza entropii odbywa się **lokalnie w przeglądarce**. Hasło nie jest nigdzie wysyłane ani zapisywane — to świadoma decyzja projektowa, bo narzędzie, które przesyłałoby sprawdzane hasło na serwer, byłoby samo w sobie zagrożeniem. Sprawdzenie wycieku również nie wysyła hasła (szczegóły niżej).
+**Analiza** — szacuje odporność hasła na atak siłowy (brute-force). Po wpisaniu hasła pokazuje jego **entropię**, szacowany **czas złamania** oraz listę spełnionych i niespełnionych **kryteriów bezpieczeństwa**. Dodatkowo umożliwia sprawdzenie, czy hasło pojawiło się w znanych **wyciekach danych**, korzystając z API Have I Been Pwned w modelu k-anonimowości.
+
+**Generator** — tworzy losowe hasło o wybranej długości i składzie znaków, z użyciem kryptograficznie bezpiecznego generatora liczb losowych. Wygenerowane hasło można skopiować albo od razu przeanalizować w pierwszej zakładce.
+
+Kluczowa cecha: analiza entropii i generowanie haseł odbywają się **lokalnie w przeglądarce**. Hasło nie jest nigdzie wysyłane ani zapisywane — to świadoma decyzja projektowa, bo narzędzie, które przesyłałoby sprawdzane hasło na serwer, byłoby samo w sobie zagrożeniem. Sprawdzenie wycieku również nie wysyła hasła (szczegóły niżej).
 
 ## Jak uruchomić
 
-Otwórz plik `analizator-hasla.html` dwuklikiem w dowolnej przeglądarce. Nie wymaga instalacji, serwera ani połączenia z internetem.
+Otwórz plik `index.html` dwuklikiem w dowolnej przeglądarce. Analiza i generator działają od razu, bez instalacji. Sprawdzanie wycieku wymaga uruchomienia przez HTTPS (GitHub Pages / Vercel) lub na localhost — patrz uwaga techniczna niżej.
 
 ## Jak to działa
 
@@ -73,6 +78,18 @@ Dzięki temu serwer nigdy nie wie, które konkretnie hasło sprawdzasz — widzi
 
 > **Uwaga techniczna:** ta funkcja wymaga **bezpiecznego kontekstu** (HTTPS lub localhost), ponieważ Web Crypto API nie działa przy otwarciu pliku przez `file://`. Dlatego do pełnego działania projekt należy uruchomić na GitHub Pages lub Vercel. Analiza entropii działa niezależnie, również offline.
 
+### Generator haseł
+
+Generator tworzy hasło o długości ustawionej suwakiem (6–40 znaków) z zaznaczonych typów znaków: małe litery, wielkie litery, cyfry, znaki specjalne.
+
+Najważniejsza decyzja projektowa to źródło losowości. Hasła powstają z użyciem **`crypto.getRandomValues`** — kryptograficznie bezpiecznego generatora liczb losowych (CSPRNG) wbudowanego w przeglądarkę. Celowo **nie** użyto `Math.random()`, ponieważ jego wyniki są przewidywalne i nie nadają się do zastosowań bezpieczeństwa — przy znajomości kilku wyników można odtworzyć stan generatora i przewidzieć kolejne.
+
+Dodatkowe szczegóły implementacji:
+
+- **Brak obciążenia modulo (modulo bias):** zamiast prostego `losowa_liczba % N` zastosowano odrzucanie wartości spoza pełnego zakresu (rejection sampling), żeby każdy znak z puli miał równe prawdopodobieństwo.
+- **Gwarancja składu:** w haśle znajdzie się co najmniej jeden znak z każdego zaznaczonego zbioru.
+- **Tasowanie:** pozycje znaków są mieszane algorytmem Fisher–Yates (również na bezpiecznym generatorze), żeby znaki „gwarantowane" nie trafiały zawsze na początek.
+
 ## Ograniczenia i uproszczenia
 
 - Model entropii zakłada hasło **losowe**. Hasło zbudowane ze słów ze słownika (np. `CzerwonyRower123`) ma w praktyce entropię znacznie niższą niż wynika ze wzoru, bo atak słownikowy nie przechodzi po pojedynczych znakach. Wzór `L × log₂(N)` to więc *górne* oszacowanie.
@@ -90,6 +107,6 @@ Dzięki temu serwer nigdy nie wie, które konkretnie hasło sprawdzasz — widzi
 
 ```
 .
-├── analizator-hasla.html   # cała aplikacja (HTML + CSS + JS)
-└── README.md               # ten plik
+├── index.html   # cała aplikacja (HTML + CSS + JS)
+└── README.md    # ten plik
 ```
