@@ -1,8 +1,9 @@
-[README.md](https://github.com/user-attachments/files/36265069/README.md)
+[README (2).md](https://github.com/user-attachments/files/36265236/README.2.md)
 # SecPass — analizator i generator haseł
 
-Aplikacja webowa do oceny siły hasła oraz generowania nowych, bezpiecznych haseł. Napisana w czystym HTML/CSS/JavaScript (jeden plik, bez bibliotek). 
-Projekt na zajęcia z przedmiotu Bezpieczeństwo Systemów Informatycznych.
+**Demo na żywo:** https://adrianmalysa49-code.github.io/analizator-hasla/
+
+Aplikacja webowa do oceny siły hasła oraz generowania nowych, bezpiecznych haseł. Napisana w czystym HTML/CSS/JavaScript (jeden plik, bez bibliotek). Projekt na zajęcia z przedmiotu Bezpieczeństwo Systemów Informatycznych.
 
 ## Opis
 
