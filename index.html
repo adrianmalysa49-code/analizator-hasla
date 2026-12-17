@@ -243,6 +243,18 @@
   .checkbox svg { width: 13px; height: 13px; color: #fff; opacity: 0; transform: scale(0.6); transition: all 0.15s ease; }
   .opt input:checked + .checkbox svg { opacity: 1; transform: scale(1); }
 
+  .genmode { display: flex; gap: var(--s1); background: var(--bg-elev); border: 1px solid var(--line-soft);
+    border-radius: 13px; padding: var(--s1); margin-bottom: var(--s5); }
+  .gm { flex: 1; padding: 9px; border-radius: 10px; font-size: 0.86rem; font-weight: 600;
+    color: var(--text-60); background: transparent; border: none; cursor: pointer;
+    transition: color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease; }
+  .gm.active { background: var(--card-2); color: var(--text); box-shadow: var(--shadow); }
+  .gm:not(.active):hover { color: var(--text-80); }
+  .sep-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--s5); }
+  .sep { display: flex; gap: var(--s1); background: var(--bg-elev); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+  .sb { width: 40px; padding: 7px 0; border-radius: 7px; border: none; background: transparent;
+    color: var(--text-60); font-family: ui-monospace, Consolas, monospace; font-size: 1rem; cursor: pointer; transition: all 0.15s ease; }
+  .sb.active { background: var(--accent); color: #fff; }
   .gen-note { color: var(--faint); font-size: 0.8rem; margin-top: var(--s4); line-height: 1.6; }
   .gen-note strong { color: var(--text-60); font-weight: 600; }
   .send-link { display: inline-flex; align-items: center; gap: var(--s2); margin-top: var(--s4);
@@ -349,6 +361,12 @@
         </button>
       </div>
 
+      <div class="genmode">
+        <button class="gm active" data-gm="chars" type="button">Znaki losowe</button>
+        <button class="gm" data-gm="phrase" type="button">Fraza ze słów</button>
+      </div>
+
+      <div id="charCtrls">
       <div class="len-row">
         <span class="len-label">Długość hasła</span>
         <span class="len-val" id="lenVal">16</span>
@@ -377,6 +395,37 @@
           Znaki specjalne
         </label>
       </div>
+      </div><!-- /charCtrls -->
+
+      <div id="phraseCtrls" hidden>
+        <div class="len-row">
+          <span class="len-label">Liczba słów</span>
+          <span class="len-val" id="wordsVal">4</span>
+        </div>
+        <input type="range" id="words" min="3" max="6" value="4">
+
+        <div class="sep-row">
+          <span class="len-label">Separator</span>
+          <div class="sep">
+            <button class="sb active" data-sep="-" type="button">-</button>
+            <button class="sb" data-sep="." type="button">.</button>
+            <button class="sb" data-sep="_" type="button">_</button>
+          </div>
+        </div>
+
+        <div class="opts">
+          <label class="opt">
+            <input type="checkbox" id="optCap" checked>
+            <span class="checkbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
+            Wielkie pierwsze litery
+          </label>
+          <label class="opt">
+            <input type="checkbox" id="optNum" checked>
+            <span class="checkbox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg></span>
+            Dodaj liczbę na końcu
+          </label>
+        </div>
+      </div>
 
       <button class="btn btn-primary" id="generate" type="button">Wygeneruj hasło</button>
       <button class="send-link" id="sendToAnalyze" type="button">
@@ -384,7 +433,8 @@
         Przeanalizuj to hasło
       </button>
 
-      <p class="gen-note">Hasło powstaje z użyciem <strong>crypto.getRandomValues</strong> — kryptograficznie bezpiecznego generatora liczb losowych w przeglądarce. To ważne: zwykły <strong>Math.random()</strong> nie nadaje się do haseł, bo jest przewidywalny. Każdy wybrany typ znaków jest gwarantowany w wyniku.</p>
+      <p class="gen-note" id="charNote">Hasło powstaje z użyciem <strong>crypto.getRandomValues</strong> — kryptograficznie bezpiecznego generatora liczb losowych w przeglądarce. To ważne: zwykły <strong>Math.random()</strong> nie nadaje się do haseł, bo jest przewidywalny. Każdy wybrany typ znaków jest gwarantowany w wyniku.</p>
+      <p class="gen-note" id="phraseNote" hidden>Fraza losowana jest z polskiego słownika, również przez <strong>crypto.getRandomValues</strong>. Hasła-frazy (metoda „diceware") łatwiej zapamiętać niż ciąg losowych znaków, a dzięki długości potrafią być równie trudne do złamania — liczy się liczba słów, nie ich skomplikowanie.</p>
     </div>
   </div>
 
@@ -716,13 +766,34 @@
     digits: "0123456789",
     symbols: "!@#$%^&*()-_=+[]{};:,.?/",
   };
+  // Polski słownik do fraz (słowa bez znaków diakrytycznych — łatwe do wpisania)
+  const WORDS = ("kot pies sowa wydra lis zebra foka ryba mysz kret osa jez rak dzik sarna borsuk kuna wilk bizon "
+    + "panda tygrys rekin delfin sokol czapla bocian wrona kruk kaczka paw kon krowa owca koza krolik jelen tur zubr bobr norka "
+    + "las gora rzeka morze chmura burza kamien piasek skala dolina pole laka staw wyspa zatoka wzgorze ogien woda wiatr cisza "
+    + "iskra tecza mgla szron rosa grom beton cegla mlotek klucz lampa zegar krzeslo stolik kubek talerz widelec szafa komoda "
+    + "dywan ksiazka zeszyt olowek dlugopis plecak rower deska lina kotwica latarnia chleb maslo ser jajko miod cukier kawa "
+    + "herbata jablko gruszka sliwka wisnia marchew cebula czosnek orzech malina truskawka").split(" ");
+
+  const genPass = document.getElementById("genPass");
+  // tryb znaków
   const lenSlider = document.getElementById("len");
   const lenVal = document.getElementById("lenVal");
-  const genPass = document.getElementById("genPass");
   const optLower = document.getElementById("optLower");
   const optUpper = document.getElementById("optUpper");
   const optDigits = document.getElementById("optDigits");
   const optSymbols = document.getElementById("optSymbols");
+  // tryb fraz
+  const wordsSlider = document.getElementById("words");
+  const wordsVal = document.getElementById("wordsVal");
+  const optCap = document.getElementById("optCap");
+  const optNum = document.getElementById("optNum");
+  const charCtrls = document.getElementById("charCtrls");
+  const phraseCtrls = document.getElementById("phraseCtrls");
+  const charNote = document.getElementById("charNote");
+  const phraseNote = document.getElementById("phraseNote");
+
+  let genMode = "chars";
+  let sep = "-";
 
   function secureIndex(max) {
     const limit = Math.floor(256 / max) * max;
@@ -732,7 +803,7 @@
     return x % max;
   }
 
-  function generate() {
+  function generateChars() {
     const active = [];
     if (optLower.checked)   active.push(SETS.lower);
     if (optUpper.checked)   active.push(SETS.upper);
@@ -758,8 +829,41 @@
     genPass.textContent = chars.join("");
   }
 
+  function generatePhrase() {
+    genPass.style.color = "var(--accent-2)";
+    const n = parseInt(wordsSlider.value, 10);
+    const words = [];
+    for (let i = 0; i < n; i++) {
+      let w = WORDS[secureIndex(WORDS.length)];
+      if (optCap.checked) w = w[0].toUpperCase() + w.slice(1);
+      words.push(w);
+    }
+    let phrase = words.join(sep);
+    if (optNum.checked) phrase += sep + (secureIndex(90) + 10); // liczba dwucyfrowa
+    genPass.textContent = phrase;
+  }
+
+  function generate() { genMode === "phrase" ? generatePhrase() : generateChars(); }
+
+  // przełącznik trybu
+  document.querySelectorAll(".gm").forEach(btn => btn.addEventListener("click", () => {
+    document.querySelectorAll(".gm").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    genMode = btn.dataset.gm;
+    const phrase = genMode === "phrase";
+    charCtrls.hidden = phrase; phraseCtrls.hidden = !phrase;
+    charNote.hidden = phrase;  phraseNote.hidden = !phrase;
+    generate();
+  }));
+  // separator fraz
+  document.querySelectorAll(".sb").forEach(btn => btn.addEventListener("click", () => {
+    document.querySelectorAll(".sb").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active"); sep = btn.dataset.sep; generate();
+  }));
+
   lenSlider.addEventListener("input", () => { lenVal.textContent = lenSlider.value; generate(); });
-  [optLower, optUpper, optDigits, optSymbols].forEach(o => o.addEventListener("change", generate));
+  wordsSlider.addEventListener("input", () => { wordsVal.textContent = wordsSlider.value; generate(); });
+  [optLower, optUpper, optDigits, optSymbols, optCap, optNum].forEach(o => o.addEventListener("change", generate));
   document.getElementById("generate").addEventListener("click", generate);
   document.getElementById("regen").addEventListener("click", generate);
 
