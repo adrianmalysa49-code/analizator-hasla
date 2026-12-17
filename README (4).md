@@ -1,4 +1,4 @@
-[README (3).md](https://github.com/user-attachments/files/36513951/README.3.md)
+[README (4).md](https://github.com/user-attachments/files/36514395/README.4.md)
 # SecPass — analizator i generator haseł
 
 **Demo na żywo:** https://adrianmalysa49-code.github.io/analizator-hasla/
@@ -98,7 +98,7 @@ Dzięki temu serwer nigdy nie wie, które konkretnie hasło sprawdzasz — widzi
 
 ### Generator haseł
 
-Generator tworzy hasło o długości ustawionej suwakiem (6–40 znaków) z zaznaczonych typów znaków: małe litery, wielkie litery, cyfry, znaki specjalne.
+Generator ma dwa tryby: **znaki losowe** oraz **fraza ze słów**. Tryb znaków tworzy hasło o długości ustawionej suwakiem (6–40 znaków) z zaznaczonych typów znaków: małe litery, wielkie litery, cyfry, znaki specjalne.
 
 Najważniejsza decyzja projektowa to źródło losowości. Hasła powstają z użyciem **`crypto.getRandomValues`** — kryptograficznie bezpiecznego generatora liczb losowych (CSPRNG) wbudowanego w przeglądarkę. Celowo **nie** użyto `Math.random()`, ponieważ jego wyniki są przewidywalne i nie nadają się do zastosowań bezpieczeństwa — przy znajomości kilku wyników można odtworzyć stan generatora i przewidzieć kolejne.
 
@@ -107,6 +107,14 @@ Dodatkowe szczegóły implementacji:
 - **Brak obciążenia modulo (modulo bias):** zamiast prostego `losowa_liczba % N` zastosowano odrzucanie wartości spoza pełnego zakresu (rejection sampling), żeby każdy znak z puli miał równe prawdopodobieństwo.
 - **Gwarancja składu:** w haśle znajdzie się co najmniej jeden znak z każdego zaznaczonego zbioru.
 - **Tasowanie:** pozycje znaków są mieszane algorytmem Fisher–Yates (również na bezpiecznym generatorze), żeby znaki „gwarantowane" nie trafiały zawsze na początek.
+
+#### Tryb frazy (diceware)
+
+Drugi tryb generuje **hasło-frazę** złożone z losowych słów, np. `Wydra-Koza-Lina-Klucz-71`. Słowa losowane są z wbudowanego **polskiego słownika** (słowa bez znaków diakrytycznych, żeby łatwo było je wpisać), tym samym bezpiecznym generatorem `crypto.getRandomValues`. Można ustawić liczbę słów (3–6), separator (`-`, `.`, `_`), wielkie pierwsze litery oraz doklejenie liczby na końcu.
+
+Idea pochodzi z metody **diceware**: hasło-fraza jest łatwiejsza do zapamiętania niż ciąg losowych znaków, a o jej sile decyduje przede wszystkim **liczba słów**, nie ich skomplikowanie. Przy słowniku liczącym `W` słów fraza z `k` słów ma entropię `k × log₂(W)` — cztery słowa z listy ~120 to już ok. 27–28 bitów z samych słów, a dołożenie liczby i wielkich liter dodatkowo ją podnosi. Pokazuje to praktyczną zasadę: **długość bije skomplikowanie** — `Wydra-Koza-Lina-Klucz-71` jest wygodniejsze i zwykle mocniejsze niż `P@ssw0rd!`.
+
+> Uwaga: w prawdziwym diceware używa się słowników rzędu 7776 słów (5 rzutów kostką). Tutaj lista jest krótsza i demonstracyjna, więc entropia na słowo jest niższa niż w klasycznej metodzie — to świadome uproszczenie projektu studenckiego.
 
 ## Ograniczenia i uproszczenia
 
