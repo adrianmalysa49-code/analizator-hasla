@@ -154,6 +154,23 @@
   .stat .v { font-size: 1.2rem; font-weight: 750; letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums; }
 
+  /* ===== Wykryte słabości ===== */
+  .findings { margin-top: var(--s4); padding: 0; }
+  .findings:empty { margin-top: 0; }
+  .findings.warn, .findings.ok {
+    padding: 14px var(--s4); border-radius: var(--r); border: 1px solid var(--line); background: var(--bg-elev);
+    animation: rise 0.25s ease;
+  }
+  .findings.warn { border-color: rgba(246,193,85,0.3); }
+  .findings.ok { border-color: rgba(75,221,142,0.3); }
+  .f-head { font-weight: 700; font-size: 0.95rem; margin-bottom: 8px; }
+  .findings.warn .f-head { color: var(--amber); }
+  .findings.ok .f-head { color: var(--green); }
+  .f-list { list-style: none; margin: 0 0 8px; }
+  .f-list li { padding: 5px 0 5px 20px; position: relative; font-size: 0.89rem; color: var(--text-80); border: none; display: block; }
+  .f-list li::before { content: "•"; position: absolute; left: 4px; color: var(--amber); }
+  .f-sub { font-size: 0.8rem; color: var(--text-60); line-height: 1.55; }
+
   /* ===== Kryteria ===== */
   ul { list-style: none; }
   li { padding: 10px 0; font-size: 0.92rem; display: flex; gap: var(--s3); align-items: center;
@@ -291,6 +308,7 @@
         <div class="stat"><div class="k">Pula znaków</div><div class="v" id="pool">—</div></div>
         <div class="stat"><div class="k">Czas łamania*</div><div class="v" id="crack">—</div></div>
       </div>
+      <div class="findings" id="findings"></div>
     </div>
 
     <div class="card">
@@ -299,7 +317,7 @@
         Co warto poprawić
       </div>
       <ul id="checks"></ul>
-      <p class="note">* Szacunek przy założeniu <strong>10 miliardów prób na sekundę</strong> — tyle potrafi atak na słabo zabezpieczony skrót (MD5, SHA-1). Porządne algorytmy do przechowywania haseł (bcrypt, Argon2) wydłużają ten czas o rzędy wielkości. Entropię liczymy jako długość hasła razy log₂ z puli dostępnych znaków.</p>
+      <p class="note">* Szacunek przy założeniu <strong>10 miliardów prób na sekundę</strong> — tyle potrafi atak na słabo zabezpieczony skrót (MD5, SHA-1). Porządne algorytmy do przechowywania haseł (bcrypt, Argon2) wydłużają ten czas o rzędy wielkości. W przeciwieństwie do prostego wzoru długość × log₂(puli), analiza wykrywa słowa ze słownika, daty, układy klawiatury i powtórzenia — i liczy czas tak, jak robi to realny atak słownikowy.</p>
     </div>
 
     <div class="card">
@@ -398,6 +416,7 @@
   const poolEl = document.getElementById("pool");
   const crackEl = document.getElementById("crack");
   const checksEl = document.getElementById("checks");
+  const findingsEl = document.getElementById("findings");
   const breachBtn = document.getElementById("breachBtn");
   const breachResult = document.getElementById("breachResult");
 
@@ -434,24 +453,152 @@
     return "natychmiast";
   }
 
+  /* ===== Inteligentna analiza — wykrywanie wzorców (zxcvbn-lite) ===== */
+  // Słownik: popularne hasła, polskie słowa, imiona, miasta. Ranga = pozycja (im niżej, tym popularniejsze → łatwiejsze).
+  const DICT = [
+    "password","qwerty","admin","welcome","letmein","iloveyou","dragon","monkey","master","shadow",
+    "sunshine","princess","football","login","test","root","user","hello","superman","batman",
+    "haslo","kochanie","slonce","slonko","kot","pies","dom","mama","tata","polska",
+    "warszawa","krakow","poznan","gdansk","wroclaw","lodz","katowice","lublin","olkusz",
+    "lato","zima","wiosna","jesien","misiu","kropka","serce","aniol","sekret","tajne",
+    "zaq","wsx","edc","qaz","mateusz","michal","kasia","ania","basia","agnieszka",
+    "tomek","piotr","pawel","magda","monika","marta","kamil","bartek","dominik","wojtek",
+    "natalia","karolina","wiktoria","julia","zuzia","oliwia","jakub","kuba","adrian","sebastian",
+    "dawid","patryk","rafal","lukasz","damian","kochana","mojehaslo","superhaslo","liverpool","barcelona",
+    "realmadryt","legia","wisla","komputer","internet","szkola","student","informatyka"
+  ];
+  const LEET = {"@":"a","4":"a","8":"b","3":"e","6":"g","9":"g","1":"i","!":"i","0":"o","5":"s","$":"s","7":"t","2":"z","|":"l"};
+  const PL = {"ą":"a","ć":"c","ę":"e","ł":"l","ń":"n","ó":"o","ś":"s","ź":"z","ż":"z"};
+  const KEYB = ["qwertyuiop","asdfghjkl","zxcvbnm","1234567890","qazwsx","1qaz2wsx","qweasd","zaqwsx"];
+  const SEQS = ["abcdefghijklmnopqrstuvwxyz","0123456789"];
+
+  const fold = s => s.replace(/[ąćęłńóśźż]/g, c => PL[c]);
+  const deleet = s => s.split("").map(c => LEET[c] || c).join("");
+
+  function findMatches(pw){
+    const n = pw.length;
+    const lower = fold(pw.toLowerCase());
+    const leet = fold(deleet(pw.toLowerCase()));
+    const M = [];
+    // słownik (zwykłe + po odwróceniu leetspeak / polskich znaków)
+    for (let r=0; r<DICT.length; r++){
+      const w = DICT[r];
+      for (const hay of [lower, leet]){
+        let idx = hay.indexOf(w);
+        while (idx !== -1){
+          const usedLeet = (hay === leet) && (lower.indexOf(w, idx) !== idx);
+          M.push({i:idx, j:idx+w.length, type:"dict", token:pw.slice(idx,idx+w.length), word:w, rank:r+1, leet:usedLeet});
+          idx = hay.indexOf(w, idx+1);
+        }
+      }
+    }
+    // rok (1900–2099)
+    let m; const yre = /(19|20)\d{2}/g;
+    while ((m = yre.exec(pw))) M.push({i:m.index, j:m.index+4, type:"year", token:m[0]});
+    // układy klawiatury (w obie strony, dł. ≥3)
+    for (const row of KEYB){
+      for (let L=row.length; L>=3; L--)
+        for (let s=0; s+L<=row.length; s++){
+          const sub = row.slice(s,s+L), rev = sub.split("").reverse().join("");
+          for (const pat of [sub, rev]){
+            let idx = lower.indexOf(pat);
+            while (idx !== -1){ M.push({i:idx, j:idx+L, type:"keyboard", token:pw.slice(idx,idx+L)}); idx = lower.indexOf(pat, idx+1); }
+          }
+        }
+    }
+    // sekwencje alfabetu / cyfr (rosnące i malejące, dł. ≥3)
+    for (const seq of SEQS){
+      const rev = seq.split("").reverse().join("");
+      for (const base of [seq, rev])
+        for (let L=Math.min(base.length,10); L>=3; L--)
+          for (let s=0; s+L<=base.length; s++){
+            const sub = base.slice(s,s+L);
+            let idx = lower.indexOf(sub);
+            while (idx !== -1){ M.push({i:idx, j:idx+L, type:"seq", token:pw.slice(idx,idx+L)}); idx = lower.indexOf(sub, idx+1); }
+          }
+    }
+    // powtórzenia (aaa, abab, …)
+    const rre = /(.+?)\1+/g;
+    while ((m = rre.exec(lower))){
+      if (m[0].length >= 3) M.push({i:m.index, j:m.index+m[0].length, type:"repeat", token:pw.substr(m.index,m[0].length), base:m[1], count:m[0].length/m[1].length});
+    }
+    return M;
+  }
+
+  function matchGuesses(mt, pool){
+    switch (mt.type){
+      case "dict": {
+        let g = mt.rank, t = mt.token;
+        if (/^[A-ZŁŚŻŹĆŃÓĄĘ][^A-ZŁŚŻŹĆŃÓĄĘ]*$/.test(t)) g *= 2;      // Pierwsza Wielka
+        else if (/[A-Z]/.test(t)) g *= 16;                             // mieszane wielkości
+        if (mt.leet) g *= 2;                                           // podmiana znaków
+        return Math.max(g, 2);
+      }
+      case "year":     return 119;
+      case "keyboard": return 50 * mt.token.length + Math.pow(6, mt.token.length - 2);
+      case "seq":      return 12 * mt.token.length;
+      case "repeat":   return Math.max(2, Math.pow(pool, mt.base.length)) * mt.count;
+      default:         return pool;
+    }
+  }
+
+  // Programowanie dynamiczne: najtańsze (najbardziej prawdopodobne) wytłumaczenie hasła
+  function estimate(pw){
+    const n = pw.length;
+    const pool = charPool(pw) || 1;
+    if (n === 0) return {guesses:0, parts:[], pool:0};
+    const M = findMatches(pw);
+    const dp = new Array(n+1).fill(Infinity);   // log10 liczby prób
+    const back = new Array(n+1).fill(null);
+    dp[0] = 0;
+    for (let i=0; i<n; i++){
+      if (dp[i] === Infinity) continue;
+      const bf = dp[i] + Math.log10(pool);       // brute-force jeden znak
+      if (bf < dp[i+1]){ dp[i+1] = bf; back[i+1] = {i, part:{type:"bf"}}; }
+      for (const mt of M){
+        if (mt.i !== i) continue;
+        const cost = dp[i] + Math.log10(Math.max(1, matchGuesses(mt, pool)));
+        if (cost < dp[mt.j]){ dp[mt.j] = cost; back[mt.j] = {i, part:mt}; }
+      }
+    }
+    const parts = []; let k = n;
+    while (k > 0 && back[k]){ parts.unshift(back[k].part); k = back[k].i; }
+    return {guesses: Math.pow(10, dp[n]), parts, pool};
+  }
+
+  function findings(parts){
+    const out = [];
+    for (const p of parts){
+      if (p.type === "dict"){
+        let s = `zawiera znane słowo „${p.word}”`;
+        if (p.leet) s += " (mimo podmiany znaków typu @/0/1)";
+        out.push(s);
+      } else if (p.type === "year")     out.push(`zawiera rok „${p.token}” — sprawdzany w pierwszej kolejności`);
+      else if (p.type === "keyboard")   out.push(`zawiera układ klawiatury „${p.token}”`);
+      else if (p.type === "seq")        out.push(`zawiera sekwencję „${p.token}”`);
+      else if (p.type === "repeat")     out.push(`zawiera powtórzenie „${p.token}”`);
+    }
+    return [...new Set(out)];
+  }
+
   const LEVELS = [
-    { max: 28,  label: "Bardzo słabe",  hint: "łamane natychmiast",          color: "#f76b6b", lit: 1 },
-    { max: 40,  label: "Słabe",         hint: "łatwe do złamania",           color: "#f6945a", lit: 2 },
-    { max: 60,  label: "Umiarkowane",   hint: "może nie wystarczyć",         color: "#f6c155", lit: 3 },
-    { max: 80,  label: "Silne",         hint: "dobra odporność",             color: "#4bdd8e", lit: 4 },
+    { max: 1e3,  label: "Bardzo słabe",  hint: "łamane natychmiast",          color: "#f76b6b", lit: 1 },
+    { max: 1e6,  label: "Słabe",         hint: "łatwe do złamania",           color: "#f6945a", lit: 2 },
+    { max: 1e9,  label: "Umiarkowane",   hint: "może nie wystarczyć",         color: "#f6c155", lit: 3 },
+    { max: 1e12, label: "Silne",         hint: "dobra odporność",             color: "#4bdd8e", lit: 4 },
     { max: Infinity, label: "Bardzo silne", hint: "praktycznie nie do złamania", color: "#3ad8cf", lit: 5 },
   ];
 
   function analyze(p) {
     const len = p.length;
-    const pool = charPool(p);
-    const entropy = len > 0 ? len * Math.log2(pool || 1) : 0;
-    const seconds = Math.pow(pool, len) / GUESSES_PER_SEC;
+    const { guesses, parts, pool } = len ? estimate(p) : { guesses:0, parts:[], pool:0 };
+    const bits = guesses > 0 ? Math.log2(guesses) : 0;
+    const seconds = guesses / GUESSES_PER_SEC;
 
-    entropyEl.textContent = len > 0 ? entropy.toFixed(0) + " bit" : "—";
-    lengthEl.textContent = len > 0 ? len + " zn." : "—";
-    poolEl.textContent = len > 0 ? pool + " symb." : "—";
-    crackEl.textContent = len > 0 ? formatTime(seconds) : "—";
+    entropyEl.textContent = len ? bits.toFixed(0) + " bit" : "—";
+    lengthEl.textContent = len ? len + " zn." : "—";
+    poolEl.textContent = len ? pool + " symb." : "—";
+    crackEl.textContent = len ? formatTime(seconds) : "—";
 
     let level, lit;
     if (len === 0) {
@@ -460,7 +607,7 @@
       verdictHint.textContent = "";
       lit = 0;
     } else {
-      level = LEVELS.find(l => entropy < l.max);
+      level = LEVELS.find(l => guesses < l.max);
       verdict.textContent = level.label;
       verdict.style.color = level.color;
       verdictHint.textContent = level.hint;
@@ -468,18 +615,28 @@
     }
 
     segs.forEach((seg, i) => {
-      if (i < lit) {
-        seg.style.background = level.color;
-        seg.style.boxShadow = "0 0 10px " + level.color + "66";
-      } else {
-        seg.style.background = "#1b2436";
-        seg.style.boxShadow = "none";
-      }
+      if (i < lit) { seg.style.background = level.color; seg.style.boxShadow = "0 0 10px " + level.color + "66"; }
+      else { seg.style.background = "#1b2436"; seg.style.boxShadow = "none"; }
     });
 
+    renderFindings(len ? findings(parts) : [], len);
     renderChecks(p);
     breachResult.classList.remove("show");
     breachResult.innerHTML = "";
+  }
+
+  function renderFindings(list, len){
+    if (!len){ findingsEl.className = "findings"; findingsEl.innerHTML = ""; return; }
+    if (list.length === 0){
+      findingsEl.className = "findings ok";
+      findingsEl.innerHTML = '<div class="f-head">✓ Nie wykryto typowych słabości</div>'
+        + '<div class="f-sub">Hasło nie opiera się na słowie ze słownika, dacie, układzie klawiatury ani powtórzeniu.</div>';
+      return;
+    }
+    findingsEl.className = "findings warn";
+    findingsEl.innerHTML = '<div class="f-head">Co osłabia to hasło</div>'
+      + '<ul class="f-list">' + list.map(x => `<li>${x}</li>`).join("") + '</ul>'
+      + '<div class="f-sub">Atak słownikowy sprawdza takie wzorce w pierwszej kolejności, dlatego realny czas złamania jest krótszy, niż wynikałoby z samej długości hasła.</div>';
   }
 
   function renderChecks(p) {
