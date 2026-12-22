@@ -171,6 +171,16 @@
   .f-list li::before { content: "•"; position: absolute; left: 4px; color: var(--amber); }
   .f-sub { font-size: 0.8rem; color: var(--text-60); line-height: 1.55; }
 
+  /* ===== Scenariusze ataku ===== */
+  .scn { display: flex; flex-direction: column; }
+  .scn-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s3);
+    padding: 11px 0; border-bottom: 1px solid var(--line-soft); }
+  .scn-row:last-child { border-bottom: none; }
+  .scn-l { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .scn-name { font-size: 0.9rem; color: var(--text-80); }
+  .scn-rate { font-size: 0.73rem; color: var(--faint); }
+  .scn-time { font-size: 0.96rem; font-weight: 700; white-space: nowrap; letter-spacing: -0.01em; }
+
   /* ===== Kryteria ===== */
   ul { list-style: none; }
   li { padding: 10px 0; font-size: 0.92rem; display: flex; gap: var(--s3); align-items: center;
@@ -334,6 +344,15 @@
 
     <div class="card">
       <div class="card-head">
+        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+        Ile potrwa złamanie
+      </div>
+      <div class="scn" id="scenarios"></div>
+      <p class="note">Ten sam wynik (liczba prób) przy różnych prędkościach atakującego. Im wolniejszy skrót (bcrypt, Argon2), tym dłuższa obrona — dlatego sposób <strong>przechowywania</strong> hasła bywa równie ważny jak samo hasło. Wpisz hasło, aby zobaczyć porównanie.</p>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
         <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.3-4.3"/></svg></span>
         Sprawdzenie wycieku · Have I Been Pwned
       </div>
@@ -467,6 +486,7 @@
   const crackEl = document.getElementById("crack");
   const checksEl = document.getElementById("checks");
   const findingsEl = document.getElementById("findings");
+  const scenariosEl = document.getElementById("scenarios");
   const breachBtn = document.getElementById("breachBtn");
   const breachResult = document.getElementById("breachResult");
 
@@ -484,20 +504,26 @@
   function formatTime(seconds) {
     if (seconds < 1) return "natychmiast";
     const units = [
-      ["wieków", 100 * 365 * 24 * 3600],
-      ["lat", 365 * 24 * 3600],
-      ["dni", 24 * 3600],
-      ["godzin", 3600],
-      ["minut", 60],
-      ["sekund", 1],
+      [["wiek", "wieki", "wieków"],         100 * 365 * 24 * 3600],
+      [["rok", "lata", "lat"],              365 * 24 * 3600],
+      [["dzień", "dni", "dni"],             24 * 3600],
+      [["godzina", "godziny", "godzin"],    3600],
+      [["minuta", "minuty", "minut"],       60],
+      [["sekunda", "sekundy", "sekund"],    1],
     ];
-    for (const [name, secs] of units) {
+    const pl = (n, f) => {
+      if (n === 1) return f[0];
+      const d = n % 10, h = n % 100;
+      return (d >= 2 && d <= 4 && !(h >= 12 && h <= 14)) ? f[1] : f[2];
+    };
+    for (const [forms, secs] of units) {
       if (seconds >= secs) {
         const val = seconds / secs;
-        if (val >= 1e9) return "miliardy " + name;
-        if (val >= 1e6) return "miliony " + name;
-        if (val >= 1e3) return Math.round(val / 1000) + " tys. " + name;
-        return Math.round(val) + " " + name;
+        if (val >= 1e9) return "miliardy " + forms[2];
+        if (val >= 1e6) return "miliony " + forms[2];
+        if (val >= 1e3) return Math.round(val / 1000) + " tys. " + forms[2];
+        const n = Math.round(val);
+        return n + " " + pl(n, forms);
       }
     }
     return "natychmiast";
@@ -670,6 +696,7 @@
     });
 
     renderFindings(len ? findings(parts) : [], len);
+    renderScenarios(guesses, len);
     renderChecks(p);
     breachResult.classList.remove("show");
     breachResult.innerHTML = "";
@@ -687,6 +714,28 @@
     findingsEl.innerHTML = '<div class="f-head">Co osłabia to hasło</div>'
       + '<ul class="f-list">' + list.map(x => `<li>${x}</li>`).join("") + '</ul>'
       + '<div class="f-sub">Atak słownikowy sprawdza takie wzorce w pierwszej kolejności, dlatego realny czas złamania jest krótszy, niż wynikałoby z samej długości hasła.</div>';
+  }
+
+  const SCN = [
+    { name: "Atak online (z limitem prób)",          rate: 10,   sub: "~10 prób/s" },
+    { name: "Offline, wolny skrót (bcrypt / Argon2)", rate: 1e3,  sub: "~1 tys. prób/s" },
+    { name: "Offline, szybki skrót (MD5 / SHA-1)",    rate: 1e10, sub: "~10 mld prób/s (GPU)" },
+    { name: "Duża farma GPU (szybki skrót)",          rate: 1e12, sub: "~1 bln prób/s" },
+  ];
+  function timeColor(sec){
+    if (sec < 3600) return "var(--red)";                        // < godzina
+    if (sec < 365 * 24 * 3600) return "var(--amber)";           // < rok
+    if (sec < 1000 * 365 * 24 * 3600) return "var(--green)";    // < 1000 lat
+    return "var(--cyan)";
+  }
+  function renderScenarios(guesses, len){
+    if (!len){ scenariosEl.innerHTML = ""; return; }
+    scenariosEl.innerHTML = SCN.map(s => {
+      const sec = guesses / s.rate;
+      return `<div class="scn-row"><div class="scn-l"><span class="scn-name">${s.name}</span>`
+        + `<span class="scn-rate">${s.sub}</span></div>`
+        + `<span class="scn-time" style="color:${timeColor(sec)}">${formatTime(sec)}</span></div>`;
+    }).join("");
   }
 
   function renderChecks(p) {
