@@ -2,7 +2,7 @@
 
 **Demo na żywo:** https://adrianmalysa49-code.github.io/analizator-hasla/
 
-Aplikacja webowa do oceny siły hasła oraz generowania nowych, bezpiecznych haseł. Napisana w czystym HTML/CSS/JavaScript (jeden plik, bez bibliotek). Projekt na zajęcia z cyberbezpieczeństwa.
+Aplikacja webowa do oceny siły hasła oraz generowania nowych, bezpiecznych haseł. Napisana w czystym HTML/CSS/JavaScript (jeden plik, bez bibliotek). Projekt na zajęcia z bezpieczeństwa systemów komputerowych.
 
 ## Opis
 
