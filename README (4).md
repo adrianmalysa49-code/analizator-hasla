@@ -1,4 +1,4 @@
-[README (4).md](https://github.com/user-attachments/files/36514395/README.4.md)
+[README (5).md](https://github.com/user-attachments/files/36731342/README.5.md)
 # SecPass — analizator i generator haseł
 
 **Demo na żywo:** https://adrianmalysa49-code.github.io/analizator-hasla/
@@ -70,6 +70,19 @@ czas = guesses / (próby na sekundę)
 ```
 
 Aplikacja przyjmuje **10 miliardów prób na sekundę** — wartość realistyczna dla ataku offline na słabo zabezpieczony skrót (np. MD5 lub SHA-1 na GPU). To założenie pesymistyczne, czyli „gorszy przypadek" dla obrońcy.
+
+### Scenariusze ataku
+
+Ponieważ czas łamania zależy nie tylko od hasła, ale i od tego, **jak** jest przechowywane, aplikacja pokazuje ten sam wynik (liczbę prób) w czterech scenariuszach o różnej prędkości atakującego:
+
+| Scenariusz | Prędkość | Co to znaczy |
+|------------|----------|--------------|
+| Atak online z limitem prób | ~10/s | serwer blokuje po kilku błędach |
+| Offline, wolny skrót (bcrypt / Argon2) | ~1 tys./s | hasło wyciekło, ale było dobrze zahaszowane |
+| Offline, szybki skrót (MD5 / SHA-1) | ~10 mld/s | wyciek + słaby algorytm, 1 GPU |
+| Duża farma GPU | ~1 bln/s | zasoby na skalę przemysłową |
+
+Wniosek, który z tego płynie: **sposób przechowywania hasła bywa równie ważny jak samo hasło**. To samo hasło pada „natychmiast" przy szybkim skrócie, a przy bcrypt/Argon2 może być bezpieczne przez lata — dlatego serwisy powinny używać wolnych funkcji haszujących.
 
 ### Progi oceny
 
